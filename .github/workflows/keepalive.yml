@@ -1,0 +1,40 @@
+name: Supabase wach halten
+
+# Kostenlose Supabase-Projekte pausieren nach einer Woche ohne Zugriffe.
+# Dieser Job ruft täglich die öffentliche Funktion ping() auf.
+# Am 1. jedes Monats macht er zusätzlich einen kleinen Commit, damit GitHub
+# den geplanten Job nicht nach 60 Tagen ohne Aktivität abschaltet.
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Supabase anpingen
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+        run: |
+          curl -fsS -X POST "$SUPABASE_URL/rest/v1/rpc/ping" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" -d '{}'
+
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'schedule' }}
+      - name: Monatlicher Lebenszeichen-Commit
+        if: ${{ github.event_name == 'schedule' }}
+        run: |
+          if [ "$(date -u +%d)" = "01" ]; then
+            date -u +%Y-%m-%d > .github/keepalive
+            git config user.name "keepalive-bot"
+            git config user.email "keepalive-bot@users.noreply.github.com"
+            git add .github/keepalive
+            git commit -m "keepalive $(date -u +%Y-%m)" && git push
+          fi
